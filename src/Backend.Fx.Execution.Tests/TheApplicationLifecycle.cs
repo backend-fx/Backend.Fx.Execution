@@ -204,6 +204,34 @@ public class TheApplicationLifecycle : IAsyncLifetime
     #region single user mode
 
     [Fact]
+    public async Task AllowsBootFeaturesToUseSingleUserMode()
+    {
+        var bootableFeature = A.Fake<IBootableFeature>(options => options.Implements<IFeature>());
+        var feature = (IFeature)bootableFeature;
+        A.CallTo(() => feature.Assemblies).Returns(Array.Empty<Assembly>());
+        A.CallTo(() => bootableFeature.BootAsync(_sut, A<CancellationToken>._))
+            .Invokes(
+                (IBackendFxApplication application, CancellationToken _) =>
+                {
+                    using (application.UseSingleUserMode())
+                    {
+                        Assert.Equal(BackendFxApplicationState.Booting, application.State);
+                    }
+
+                    Assert.Equal(BackendFxApplicationState.Booting, application.State);
+                }
+            )
+            .Returns(Task.CompletedTask);
+        _sut.AddFeature(feature);
+
+        await _sut.BootAsync(_ct);
+
+        Assert.Equal(BackendFxApplicationState.MultiUserMode, _sut.State);
+        A.CallTo(() => bootableFeature.BootAsync(_sut, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
     public async Task EntersAndLeavesSingleUserMode()
     {
         await _sut.BootAsync(_ct);

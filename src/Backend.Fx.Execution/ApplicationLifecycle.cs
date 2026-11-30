@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Backend.Fx.Execution.Features;
 using Backend.Fx.Execution.Pipeline;
 using Backend.Fx.Logging;
+using Backend.Fx.Util;
 using Microsoft.Extensions.Logging;
 
 namespace Backend.Fx.Execution;
@@ -241,17 +242,19 @@ internal sealed class ApplicationLifecycle
     {
         lock (_sync)
         {
-            if (_state != BackendFxApplicationState.MultiUserMode)
+            switch (_state)
             {
-                throw new InvalidOperationException(
-                    $"Single user mode can only be entered from multi user mode (current state: {_state})"
-                );
+                case BackendFxApplicationState.Booting:
+                    return new DelegateDisposable(() => { });
+                case BackendFxApplicationState.MultiUserMode:
+                    Transition(BackendFxApplicationState.SingleUserMode);
+                    return new SingleUserModeHandle(this);
+                default:
+                    throw new InvalidOperationException(
+                        $"Single user mode can only be entered from multi user mode (current state: {_state})"
+                    );
             }
-
-            Transition(BackendFxApplicationState.SingleUserMode);
         }
-
-        return new SingleUserModeHandle(this);
     }
 
     private void LeaveSingleUserMode()
